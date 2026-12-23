@@ -42,8 +42,8 @@ riktiga text), och resultatet ligger i `track_pool.sing_url`/`sing_cuts` via
 `scripts/build-sing-migration.py`. **Nya låtar i potten måste analyseras** innan de
 kan dyka upp här; bingon påverkas inte.
 
-**Svårigheten** väljs i lobbyn och gäller båda spellägena. **Lätt** (förvalt) drar bara
-kända låtar, **Svår** hela potten. Hur känd en låt är står i `track_pool.hit_score`,
+**Svårigheten** väljs i lobbyn och gäller bara Sjung vidare. **Lätt** (förvalt) drar bara
+kända låtar, **Svår** alla sjungbara. Hur känd en låt är står i `track_pool.hit_score`,
 räknat av `scripts/build-hit-scores.py` på hur många spellistor den ligger i
 (svensktoppen, allsång, musikquiz, 80s hits …) och hur mycket den spelas på Deezer.
 Låtar jämförs bara med andra från samma årtionde och språk, så även 60-talet får sina

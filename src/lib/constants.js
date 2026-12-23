@@ -261,7 +261,7 @@ export function singTargetFor(room) {
   const t = room?.sing_target
   return SING_TARGETS.includes(t) ? t : STANDARD_SING_TARGET
 }
-// Svårighet (0095): Lätt drar bara kända låtar, Svår hela potten. Nya rum
+// Svårighet i Sjung vidare (0095): Lätt drar bara kända låtar, Svår alla. Nya rum
 // börjar på Lätt (databasens standard). Nycklarna MÅSTE spegla
 // rooms_difficulty_check. null = databasen saknar kolumnen, visa inget val.
 export const SVARIGHETER = [

@@ -1,8 +1,8 @@
 -- =====================================================================
---  LÅTSNURRAN – svårighet: Lätt eller Svår
+--  LÅTSNURRAN – Sjung vidare: Lätt eller Svår
 --
---  Lätt drar bara kända låtar, Svår hela potten (som hittills). Nya rum
---  börjar på Lätt: hellre för enkelt än för svårt.
+--  Lätt drar bara kända låtar, Svår alla sjungbara (som hittills). Nya rum
+--  börjar på Lätt: hellre för enkelt än för svårt. Bingon påverkas inte.
 --
 --  Hur känd en låt är står i track_pool.hit_score, 0–100 (0094,
 --  scripts/build-hit-scores.py). Låtar jämförs bara med andra från samma
@@ -14,8 +14,8 @@
 --  kändaste ospelade låten som är kvar. Det blir gradvis svårare i stället
 --  för att samma låt kommer igen.
 --
---  start_random_track och poll_track_start är kropparna från 0089 där
---  själva dragningen flyttats till _draw_track(). Inget annat är ändrat.
+--  En första version av filen lade svårigheten även på bingon. Sista delen
+--  återställer det, och är verkningslös där den versionen aldrig kördes.
 --
 --  KRÄVER 0094 (annars finns inga kända låtar att dra). Idempotent.
 -- =====================================================================
@@ -61,48 +61,6 @@ as $$
 $$;
 revoke all on function public._pool_bands(boolean, jsonb, jsonb, text) from public, anon, authenticated;
 
--- ---------------------------------------------------------------- bingon
--- Drar en låt till rundan. p_not = låten som just visade sig ospelbar; då
--- prövas bara ospelade låtar (steg 1–2), som i 0089.
---   1. ospelad, rätt svårighet, inte känd som ohittbar
---   2. bara Lätt: kändaste ospelade låten oavsett gräns
---   3. redan spelad går bra
---   4. även låtar som inte gått att hitta: hellre en osäker låt än inget
-create or replace function public._draw_track(p_room public.rooms, p_category text, p_not bigint)
-returns public.track_pool
-language plpgsql
-volatile
-security definer
-set search_path = public
-as $$
-declare
-  v_track public.track_pool;
-  v_bands jsonb := public._pool_bands(p_room.swedish_mode, p_room.year_bands, p_room.genres, p_room.difficulty);
-  v_step  int;
-begin
-  for v_step in 1..case when p_not is null then 4 else 2 end loop
-    continue when v_step = 2 and p_room.difficulty <> 'easy';
-    select tp.* into v_track from public.track_pool tp
-     where (v_step in (2, 4) or p_room.difficulty <> 'easy' or tp.hit_score >= public._easy_min())
-       and public._pool_match(tp, p_room.swedish_mode, v_bands, p_room.genres)
-       and (p_category is distinct from 'genre' or public._genre_key(tp.genre) is not null)
-       and (p_category is distinct from 'solo_group' or tp.artist_type is not null)
-       and (p_category is distinct from 'sing' or public._sing_ok(tp))
-       and tp.id is distinct from p_not
-       and (v_step > 2 or not exists (select 1 from public.round_tracks rt
-                                       where rt.room_id = p_room.id and rt.pool_id = tp.id))
-       and (v_step = 4
-            or tp.preview_url is not null
-            or tp.preview_checked_at is null
-            or tp.preview_checked_at < now() - interval '7 days')
-     order by case when v_step = 2 then tp.hit_score end desc nulls last, random()
-     limit 1;
-    exit when v_track.id is not null;
-  end loop;
-  return v_track;
-end $$;
-revoke all on function public._draw_track(public.rooms, text, bigint) from public, anon, authenticated;
-
 -- ---------------------------------------------------------------- Sjung vidare
 -- Som 0092, plus svårigheten: kända låtar i valt spann, kända låtar i hela
 -- urvalet, kändaste som är kvar, och sist en låt som redan spelats.
@@ -138,30 +96,9 @@ begin
 end $$;
 revoke all on function public._sing_pick(public.rooms) from public, anon, authenticated;
 
--- ---------------------------------------------------------------- räknarna
+-- ---------------------------------------------------------------- räknaren
 -- Ny parameter med standardvärde: en flik som inte laddats om anropar med de
--- tre gamla och får hela potten räknad, precis som förut.
-drop function if exists public.track_pool_selection_count(boolean, jsonb, jsonb);
-create or replace function public.track_pool_selection_count(
-  p_swedish boolean default null, p_bands jsonb default '[]'::jsonb,
-  p_genres jsonb default '[]'::jsonb, p_difficulty text default 'hard')
-returns bigint
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_antal bigint;
-begin
-  perform public._rate_limit('pool_selection_count', 60, interval '1 minute');
-  select count(*) into v_antal from public.track_pool tp
-   where (p_difficulty is distinct from 'easy' or tp.hit_score >= public._easy_min())
-     and public._pool_match(tp, p_swedish, p_bands, p_genres);
-  return v_antal;
-end $$;
-revoke all on function public.track_pool_selection_count(boolean, jsonb, jsonb, text) from public, anon;
-grant execute on function public.track_pool_selection_count(boolean, jsonb, jsonb, text) to authenticated;
-
+-- tre gamla och får alla sjungbara låtar räknade, precis som förut.
 drop function if exists public.track_pool_sing_count(boolean, jsonb, jsonb);
 create or replace function public.track_pool_sing_count(
   p_swedish boolean default null, p_bands jsonb default '[]'::jsonb,
@@ -184,7 +121,28 @@ end $$;
 revoke all on function public.track_pool_sing_count(boolean, jsonb, jsonb, text) from public, anon;
 grant execute on function public.track_pool_sing_count(boolean, jsonb, jsonb, text) to authenticated;
 
--- ---------------------------------------------------------------- låtstarten
+-- ---------------------------------------------------------------- bingon
+-- Återställning. Räknaren är den från 0058, och start_random_track och
+-- poll_track_start är ordagrant de från 0089.
+drop function if exists public.track_pool_selection_count(boolean, jsonb, jsonb, text);
+create or replace function public.track_pool_selection_count(
+  p_swedish boolean default null,
+  p_bands   jsonb   default '[]'::jsonb,
+  p_genres  jsonb   default '[]'::jsonb)
+returns bigint
+language plpgsql security definer set search_path = public
+as $function$
+declare
+  v_antal bigint;
+begin
+  perform public._rate_limit('pool_selection_count', 60, interval '1 minute');
+  select count(*) into v_antal from public.track_pool tp
+   where public._pool_match(tp, p_swedish, p_bands, p_genres);
+  return v_antal;
+end;
+$function$;
+revoke all on function public.track_pool_selection_count(boolean, jsonb, jsonb) from public, anon;
+grant execute on function public.track_pool_selection_count(boolean, jsonb, jsonb) to authenticated;
 
 CREATE OR REPLACE FUNCTION public.start_random_track(p_room_id uuid)
  RETURNS void
@@ -197,6 +155,7 @@ declare
   v_room  public.rooms;
   v_round public.rounds;
   v_track public.track_pool;
+  v_bands jsonb;
   v_req   bigint;
 begin
   perform public._rate_limit('track_start', 20, interval '1 minute');
@@ -211,7 +170,54 @@ begin
 
   delete from public.pending_tracks where room_id = p_room_id;
 
-  v_track := public._draw_track(v_room, v_round.category, null);
+  -- Samma band gäller alla tre stegen: faller steg 1 ska steg 2 leta i det
+  -- urval rundan redan bestämt sig för, inte i ett annat.
+  v_bands := public._pool_bands(v_room.swedish_mode, v_room.year_bands, v_room.genres);
+
+  -- Steg 1: ospelad i rummet OCH inte känd som ohittbar.
+  select tp.* into v_track from public.track_pool tp
+    where public._pool_match(tp, v_room.swedish_mode, v_bands, v_room.genres)
+        and (v_round.category is distinct from 'genre'
+             or public._genre_key(tp.genre) is not null)
+        and (v_round.category is distinct from 'solo_group'
+             or tp.artist_type is not null)
+        and (v_round.category is distinct from 'sing'
+             or public._sing_ok(tp))
+      and not exists (select 1 from public.round_tracks rt
+                      where rt.room_id = p_room_id and rt.pool_id = tp.id)
+      and (tp.preview_url is not null
+           or tp.preview_checked_at is null
+           or tp.preview_checked_at < now() - interval '7 days')
+    order by random() limit 1;
+
+  -- Steg 2: släpp kravet på ospelad, behåll bortsorteringen av ohittbara.
+  if v_track.id is null then
+    select tp.* into v_track from public.track_pool tp
+      where public._pool_match(tp, v_room.swedish_mode, v_bands, v_room.genres)
+        and (v_round.category is distinct from 'genre'
+             or public._genre_key(tp.genre) is not null)
+        and (v_round.category is distinct from 'solo_group'
+             or tp.artist_type is not null)
+        and (v_round.category is distinct from 'sing'
+             or public._sing_ok(tp))
+        and (tp.preview_url is not null
+             or tp.preview_checked_at is null
+             or tp.preview_checked_at < now() - interval '7 days')
+      order by random() limit 1;
+  end if;
+
+  -- Steg 3: smal pott där allt är markerat – hellre en osäker låt än inget.
+  if v_track.id is null then
+    select tp.* into v_track from public.track_pool tp
+      where public._pool_match(tp, v_room.swedish_mode, v_bands, v_room.genres)
+        and (v_round.category is distinct from 'genre'
+             or public._genre_key(tp.genre) is not null)
+        and (v_round.category is distinct from 'solo_group'
+             or tp.artist_type is not null)
+        and (v_round.category is distinct from 'sing'
+             or public._sing_ok(tp))
+      order by random() limit 1;
+  end if;
   if v_track.id is null then raise exception 'Låtpotten är tom'; end if;
 
   -- Cacheträff: starta direkt, utan att fråga iTunes. Katalograder har ingen
@@ -267,6 +273,7 @@ declare
   v_timed  boolean;
   v_body   text;
   v_track  public.track_pool;
+  v_bands  jsonb;
   v_url    text;
   v_req    bigint;
   v_bad_net boolean;
@@ -380,9 +387,27 @@ begin
     raise exception 'Hittade ingen spelbar låt just nu – försök igen.';
   end if;
 
-  -- Ersättaren dras på samma villkor som den första låten, men aldrig en
-  -- låt som redan spelats eller den som just föll bort.
-  v_track := public._draw_track(v_room, v_round.category, v_p.pool_id);
+  -- Ersättaren hämtas på samma villkor som den första låten. Ett nytt anrop,
+  -- inte det gamla värdet: den låt som föll bort kan ha varit den sista
+  -- spelbara i sitt band, och då ska ersättaren komma från ett band som
+  -- fortfarande har något att ge.
+  v_bands := public._pool_bands(v_room.swedish_mode, v_room.year_bands, v_room.genres);
+
+  select tp.* into v_track from public.track_pool tp
+    where public._pool_match(tp, v_room.swedish_mode, v_bands, v_room.genres)
+        and (v_round.category is distinct from 'genre'
+             or public._genre_key(tp.genre) is not null)
+        and (v_round.category is distinct from 'solo_group'
+             or tp.artist_type is not null)
+        and (v_round.category is distinct from 'sing'
+             or public._sing_ok(tp))
+      and tp.id <> v_p.pool_id
+      and not exists (select 1 from public.round_tracks rt
+                      where rt.room_id = p_room_id and rt.pool_id = tp.id)
+      and (tp.preview_url is not null
+           or tp.preview_checked_at is null
+           or tp.preview_checked_at < now() - interval '7 days')
+    order by random() limit 1;
   if v_track.id is null then
     delete from public.pending_tracks where room_id = p_room_id;
     raise exception 'Hittade ingen spelbar låt just nu – försök igen.';
@@ -425,5 +450,8 @@ begin
   return null;
 end $function$
 ;
+
+-- Sist: funktionerna ovan får inte längre använda den.
+drop function if exists public._draw_track(public.rooms, text, bigint);
 
 notify pgrst, 'reload schema';

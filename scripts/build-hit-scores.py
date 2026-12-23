@@ -197,7 +197,7 @@ HUVUD = """-- ==================================================================
 --  GENERERAD av scripts/build-hit-scores.py – ändra inte för hand.
 --
 --  hit_score  0–100 inom låtens årtionde och språk. 60 och uppåt är de
---             kända låtarna som Lätt drar. Räknat på hur många spellistor
+--             kända låtarna som Lätt drar i Sjung vidare. Räknat på hur många spellistor
 --             (svensktoppen, allsång, musikquiz, 80s hits ...) låten ligger
 --             i och hur mycket den spelas på Deezer. NULL = inte mätt,
 --             eller så okänd (under 30) att siffran inte spelar någon roll.

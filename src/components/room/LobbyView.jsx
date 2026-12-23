@@ -111,9 +111,10 @@ export default function LobbyView({
   //
   // Nyckeln är serialiserad: `val` är ett nytt objekt varje rendering, så en
   // beroendelista på objektet självt hade kört effekten i all oändlighet.
-  const svarighet = difficultyFor(view)
-  const val = { ...selectionFrom(view), difficulty: svarighet }
   const sjungRaknare = view.game_mode === 'sing'
+  // Svårigheten finns bara i Sjung vidare; bingon spelar alltid hela potten.
+  const svarighet = sjungRaknare ? difficultyFor(view) : null
+  const val = { ...selectionFrom(view), difficulty: svarighet }
   const valNyckel = JSON.stringify(val)
   useEffect(() => {
     let active = true
@@ -547,14 +548,18 @@ export default function LobbyView({
                 <p className="mt-1 text-[11px] text-muted">
                   {selCount === null
                     ? 'räknar…'
-                    : `${svarighet === 'easy' ? 'kända ' : ''}${sjungRaknare ? 'sjungbara ' : ''}låtar`}
+                    : svarighet === 'easy'
+                      ? 'kända låtar'
+                      : sjungRaknare
+                        ? 'sjungbara låtar'
+                        : 'låtar'}
                 </p>
               </div>
             </div>
             {selCount !== null && selCount < 25 && (
               <p className="mt-2 text-xs" style={{ color: '#ff8a3c' }}>
                 {svarighet === 'easy'
-                  ? `Bara ${selCount} kända ${sjungRaknare ? 'sjungbara ' : ''}låtar i ert urval. När de är slut kommer mindre kända låtar.`
+                  ? `Bara ${selCount} kända låtar i ert urval. När de är slut kommer mindre kända låtar.`
                   : sjungRaknare
                     ? `Tunn pott – ${selCount} sjungbara låtar. Samma låtar börjar återkomma; bredda urvalet om ni kan.`
                     : `Tunn pott – ${selCount} låtar. Samma låtar börjar återkomma, och med färre än 25 kan brickan bli svår att fylla.`}

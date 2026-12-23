@@ -76,7 +76,7 @@ export async function startRandomTrack(roomId) {
 // null/undefined = ingen språkgräns. Därför ?? och inte !!.
 // sing = true räknar bara låtar som Sjung vidare får dra (0089): samma urval,
 // men med sjungläget popularitetsgräns.
-// difficulty (0095) skickas bara om rummet har en: utan kolumnen finns inte
+// difficulty (0095, bara Sjung vidare) skickas bara om rummet har en: utan kolumnen finns inte
 // heller parametern.
 export async function trackPoolSelectionCount({ swedish, bands, genres, difficulty }, sing = false) {
   const { data, error } = await supabase.rpc(sing ? 'track_pool_sing_count' : 'track_pool_selection_count', {
