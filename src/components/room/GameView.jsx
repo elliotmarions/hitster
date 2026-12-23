@@ -4,6 +4,8 @@ import { useNavGuard } from '../../context/NavGuardContext.jsx'
 import {
   CATEGORIES,
   answerSecondsFor,
+  CLIP_SECONDS,
+  OBEGRANSAD,
   SPIN_MS,
   categoryOrderFor,
   selectionLabel,
@@ -25,7 +27,7 @@ import {
 } from '../../lib/game.js'
 import { leaveRoom } from '../../lib/rooms.js'
 import { useSyncedAudio } from '../../hooks/useSyncedAudio.js'
-import { serverNow } from '../../lib/serverTime.js'
+import { serverNow, syncServerTime } from '../../lib/serverTime.js'
 import DiscoWheel from '../DiscoWheel.jsx'
 import CategoryBanner from '../CategoryBanner.jsx'
 import RoundTimer from '../RoundTimer.jsx'
@@ -44,13 +46,14 @@ export default function GameView({ room, players, teams = [], me, isHost }) {
   const navigate = useNavigate()
   const { round, cards, answers, facit, refetch, optimisticCell, optimisticOverride } =
     useGame(room.id)
-  // Rundans svarstid (30/45/60 s) – värdens val i lobbyn, läses av alla.
+  // Svarstiden efter att låten tystnat (30 s, 60 s eller obegränsat) – värdens
+  // val i lobbyn, läses av alla.
   const answerSeconds = answerSecondsFor(room)
   // Synkad uppspelning av preview-klippet (samma ljud-URL hos alla vid start_at).
-  const audio = useSyncedAudio(round, answerSeconds)
+  const audio = useSyncedAudio(round)
 
   // MÅSTE vara serverns klocka, inte enhetens. Allt härunder jämförs mot
-  // timer_start_at (server-satt): nedräkningen, rundans svarsfönster, timern
+  // timer_start_at (server-satt): nedräkningen, klippets 25s-fönster, svarstiden
   // och när svarsrutan dyker upp. Går enheten fel hamnar hela fasindelningen
   // lika mycket fel – och eftersom ljudet numera följer serverklockan skulle
   // UI och musik dessutom säga emot varandra.
@@ -108,15 +111,19 @@ export default function GameView({ room, players, teams = [], me, isHost }) {
   // timer_start_at sätts först när värden trycker "Starta låt" (= start_at).
   const startMs = round?.timer_start_at ? new Date(round.timer_start_at).getTime() : null
   const hasTrack = Boolean(round?.current_track_id)
-  const remaining = startMs != null ? answerSeconds - (now - startMs) / 1000 : 0
+  // Låten slut → svarstiden börjar. Obegränsad svarstid har ingen deadline.
+  const clipEndMs = startMs != null ? startMs + CLIP_SECONDS * 1000 : null
+  const timed = answerSeconds !== OBEGRANSAD
+  const deadlineMs = clipEndMs != null && timed ? clipEndMs + answerSeconds * 1000 : null
 
   // Uppspelningsfaser (efter "Starta låt").
   const beforeStart = hasTrack && startMs != null && now < startMs
-  // OBS tre skilda begrepp som är lätta att blanda ihop:
-  //   clipWindow      – rundans svarsfönster (answerSeconds) enligt klockan.
-  //                     Klippet loopar om fönstret är längre än 25 s. Styr när
+  // OBS fyra skilda begrepp som är lätta att blanda ihop:
+  //   clipWindow      – klippets 25-sekundersfönster enligt klockan. Styr när
   //                     svarsrutan visas (man skriver och kan låsa in medan
   //                     låten spelar).
+  //   answering       – låten har tystnat och svarstiden räknar ned. Finns
+  //                     bara när värden valt en tidsgräns.
   //   clipPlaying     – låten LÅTER faktiskt. Samma fönster, men avslöjas
   //                     rundan i förtid (alla låste in) tystas låten direkt –
   //                     se useSyncedAudio – så timern och "Lyssna!" ska bort.
@@ -126,18 +133,25 @@ export default function GameView({ room, players, teams = [], me, isHost }) {
   // den klockan i stället påstår brickan "Fel svar" så fort klippet tystnat,
   // innan spelaren ens hunnit svara.
   const clipWindow =
-    hasTrack && startMs != null && now >= startMs && now < startMs + answerSeconds * 1000
-  const clipFinished = hasTrack && startMs != null && now >= startMs + answerSeconds * 1000
+    hasTrack && startMs != null && now >= startMs && now < clipEndMs
+  const clipFinished = hasTrack && startMs != null && now >= clipEndMs
   const answersRevealed = Boolean(round?.answers_revealed)
   const clipPlaying = clipWindow && !answersRevealed
-  const timerRunning = clipPlaying && remaining > 0
+  const answering = clipFinished && !answersRevealed && deadlineMs != null && now < deadlineMs
+  const timeUp = clipFinished && !answersRevealed && deadlineMs != null && now >= deadlineMs
+  // Samma klocka visar först låten, sedan svarstiden.
+  const remaining = clipPlaying
+    ? (clipEndMs - now) / 1000
+    : answering
+      ? (deadlineMs - now) / 1000
+      : 0
 
   // Klockan tickar bara medan rundans tidsfönster faktiskt betyder något:
-  // från att låten fått sin timer_start_at tills klippet är slut. Utanför det
+  // från att låten fått sin timer_start_at tills svarstiden är slut. Utanför det
   // ändrar `now` ingenting som renderas – och intervallet var förut igång hela
   // matchen, även mellan rundorna och på vinstskärmen. Var 200:e ms ritades då
   // HELA spelvyn om, inklusive varje medspelares bricka på 25 rutor.
-  const clockUntil = hasTrack && startMs != null ? startMs + answerSeconds * 1000 + 800 : null
+  const clockUntil = hasTrack && startMs != null ? (deadlineMs ?? clipEndMs) + 800 : null
   useEffect(() => {
     if (clockUntil == null) return undefined
     setNow(serverNow())
@@ -148,6 +162,42 @@ export default function GameView({ room, players, teams = [], me, isHost }) {
     }, 200)
     return () => clearInterval(t)
   }, [clockUntil])
+
+  // Tiden ute → avslöja. Den som inte låst in står då utan svar. Värdens
+  // klient gör det; är värdens telefon låst hoppar någon annan in några
+  // sekunder senare (servern släpper bara in dem efter deadline, 0090).
+  // Klockan mäts mot servern FÖRST: en enhet som går före skulle annars
+  // avslöja rundan i förtid direkt efter en omladdning.
+  const revealAtMs =
+    hasTrack && !answersRevealed && room.status === 'playing' && deadlineMs != null
+      ? deadlineMs + (isHost ? 700 : 4000)
+      : null
+  useEffect(() => {
+    if (revealAtMs == null) return undefined
+    let stopped = false
+    let t
+    let forsok = 0
+    const kolla = async () => {
+      if (stopped) return
+      const kvar = revealAtMs - serverNow()
+      if (kvar > 0) {
+        t = setTimeout(kolla, Math.min(kvar, 5000))
+        return
+      }
+      forsok += 1
+      try {
+        await revealAnswers(room.id)
+      } catch {
+        /* nytt försök nedan; värden har dessutom "Visa svar nu" */
+      }
+      if (!stopped && forsok < 5) t = setTimeout(kolla, 4000)
+    }
+    syncServerTime().then(kolla, kolla)
+    return () => {
+      stopped = true
+      clearTimeout(t)
+    }
+  }, [revealAtMs, round?.id, room.id])
 
   // Servern letar upp klippet just nu (rounds.state, satt av start_random_track
   // i 0077). Tidigare visste bara VÄRDEN att något hände – övriga satt tysta
@@ -297,7 +347,7 @@ export default function GameView({ room, players, teams = [], me, isHost }) {
   const showWin = finished && !hostLeft && !pendingCross
 
   // Värdens kontroller
-  const canSpin = isHost && !finished && !wheelSpinning && !beforeStart && !clipPlaying && !pendingCross
+  const canSpin = isHost && !finished && !wheelSpinning && !beforeStart && !clipPlaying && !answering && !timeUp && !pendingCross
   const canStartTrack = isHost && !finished && !!round && !wheelSpinning && !hasTrack && !startingTrack
 
   async function run(fn) {
@@ -520,14 +570,24 @@ export default function GameView({ room, players, teams = [], me, isHost }) {
             <div className="w-full max-w-[230px] sm:max-w-[260px]">
               <DiscoWheel round={round} order={categoryOrderFor(room)} size={260} />
             </div>
-            {timerRunning && (
-              <RoundTimer remaining={remaining} total={answerSeconds} color={timerColor} />
+            {remaining > 0 && (
+              <RoundTimer
+                key={clipPlaying ? 'lat' : 'svar'}
+                remaining={remaining}
+                total={clipPlaying ? CLIP_SECONDS : answerSeconds}
+                color={timerColor}
+              />
             )}
           </div>
 
           {clipPlaying && (
             <p className="anim-pulse neon-text font-display text-lg" style={{ '--neon': '#22e6e6' }}>
               🎵 Lyssna och gissa!
+            </p>
+          )}
+          {answering && (
+            <p className="neon-text font-display text-lg" style={{ '--neon': '#ffc93c' }}>
+              ⏱ Tid kvar att svara
             </p>
           )}
           {/* Avstängt ljud ser ut precis som ett trasigt ljud: rundan rullar på
@@ -573,7 +633,9 @@ export default function GameView({ room, players, teams = [], me, isHost }) {
                   ? 'Gör dig redo…'
                   : clipPlaying
                     ? 'Lyssna!'
-                    : 'Värden styr rundan.'}
+                    : answering
+                      ? 'Lås in ert svar innan tiden går ut.'
+                      : 'Värden styr rundan.'}
             </p>
           )}
 
@@ -596,6 +658,7 @@ export default function GameView({ room, players, teams = [], me, isHost }) {
           isHost={isHost}
           busy={busy}
           clipPlaying={clipPlaying}
+          timeUp={timeUp}
           canAnswer={iMayAnswer}
           answererName={answererName}
           eraseRuleOn={Boolean(room.erase_rule_enabled)}

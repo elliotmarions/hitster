@@ -29,7 +29,10 @@ const session = gast ? null : { user, access_token: 'x' }
 
 export const supabase = {
   from: () => chain(RESULT),
-  rpc: (name) => chain({ data: name === 'track_pool_selection_count' ? ANTAL : null, error: null }),
+  rpc: (name) => {
+    ;(window.__rpc ??= []).push({ name, t: Date.now() })
+    return chain({ data: name === 'track_pool_selection_count' ? ANTAL : null, error: null })
+  },
   channel: () => {
     const ch = { on: () => ch, subscribe: () => ch, unsubscribe: () => {}, send: () => {} }
     return ch

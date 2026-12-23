@@ -232,15 +232,22 @@ export function categoryOrderFor(room) {
 export const TEAM_COLORS = ['#22e6e6', '#ff4d9d', '#b6ff3c', '#ffc93c', '#b14dff', '#ff8a3c']
 
 // Fas 2 – spelplanens tajming och mått
-// Låtklippet spelas i 25 s. Det är INTE längre rundans klocka – svarstiden
-// väljer värden (rooms.answer_seconds, 0086). Är den längre loopar klippet.
+// En runda har två delar: låten spelas i CLIP_SECONDS, och när den tystnat
+// börjar svarstiden (rooms.answer_seconds, 0086/0090) räkna ned. Man får låsa
+// in redan medan låten spelar. MÅSTE spegla 25-sekunderstalet i
+// reveal_answers (0090).
 export const CLIP_SECONDS = 25
-// Svarstiderna värden kan välja mellan i lobbyn. MÅSTE spegla serverns
-// rooms_answer_seconds_check (0086).
-export const SVARSTIDER = [30, 45, 60]
+// Svarstiderna värden kan välja mellan i lobbyn. 0 = obegränsat. MÅSTE spegla
+// serverns rooms_answer_seconds_check (0090).
+export const OBEGRANSAD = 0
+export const SVARSTIDER = [30, 60, OBEGRANSAD]
 export const STANDARD_SVARSTID = 30
-// Rummets svarstid i sekunder. Faller tillbaka på standarden om kolumnen
-// saknas (migrationen inte körd än) eller har ett okänt värde.
+export function svarstidLabel(s) {
+  if (s === OBEGRANSAD) return 'Obegränsat'
+  return s === 60 ? '1 min' : `${s} s`
+}
+// Rummets svarstid i sekunder (0 = obegränsat). Faller tillbaka på standarden
+// om kolumnen saknas eller har ett okänt värde.
 export function answerSecondsFor(room) {
   const s = room?.answer_seconds
   return SVARSTIDER.includes(s) ? s : STANDARD_SVARSTID

@@ -6,6 +6,9 @@ const params = () => new URLSearchParams(window.location.search)
 
 export const scenario = () => params().get('v') || 'lobby'
 
+// ?sek=35 – så länge sedan låten startade. Fast per sidladdning, så klockan går.
+const START_AT = new Date(Date.now() - Number(params().get('sek') ?? 6) * 1000).toISOString()
+
 const ROOM = {
   id: 'r1',
   code: 'DISCO7',
@@ -13,6 +16,7 @@ const ROOM = {
   status: 'playing',
   host_user_id: 'u-me',
   erase_rule_enabled: true,
+  answer_seconds: Number(params().get('svarstid') ?? 30),
   team_mode: false,
   swedish_mode: true,
   year_bands: [
@@ -46,7 +50,7 @@ export function useGame() {
     round_number: 4,
     category: params().get('kat') || 'artist',
     current_track_id: 't1',
-    timer_start_at: new Date(Date.now() - 6000).toISOString(),
+    timer_start_at: START_AT,
     answers_revealed: revealed,
     locked_count: revealed ? 4 : 2,
     pivot_year: 1994,

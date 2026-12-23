@@ -23,6 +23,7 @@ import {
   SVARSTIDER,
   SING_TARGETS,
   answerSecondsFor,
+  svarstidLabel,
   singTargetFor,
   TOMT_VAL,
   isSelected,
@@ -580,13 +581,12 @@ export default function LobbyView({
             />
           </label>
 
-          {/* Svarstid – hur länge klockan går varje runda. Klippet är 25 s
-              och loopar om tiden är längre. */}
+          {/* Svarstid – räknas från att låten tystnat (klippet är 25 s). */}
           <div className="panel-inset mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-3.5">
             <span>
               <span className="font-display text-cream">Svarstid</span>
               <span className="mt-0.5 block text-xs text-muted">
-                Så länge får alla på sig att svara varje runda.
+                Tid att svara när låten tystnat. Den som inte hinner lämnar blankt.
               </span>
             </span>
             <div role="radiogroup" aria-label="Svarstid" className="flex shrink-0 gap-2">
@@ -606,7 +606,7 @@ export default function LobbyView({
                       boxShadow: active ? '0 0 18px -6px #22e6e6' : undefined,
                     }}
                   >
-                    {s === 60 ? '1 min' : `${s} s`}
+                    {svarstidLabel(s)}
                   </button>
                 )
               })}

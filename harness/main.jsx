@@ -12,10 +12,7 @@ import LobbyView from '../src/components/room/LobbyView.jsx'
 import GameView from '../src/components/room/GameView.jsx'
 import JoinGate from '../src/components/room/JoinGate.jsx'
 import LandingPage from '../src/pages/LandingPage.jsx'
-import AuthPage from '../src/pages/AuthPage.jsx'
-import ProfilePage from '../src/pages/ProfilePage.jsx'
 import PrivacyPage from '../src/pages/PrivacyPage.jsx'
-import ResetPasswordPage from '../src/pages/ResetPasswordPage.jsx'
 import { ROOM, scenario } from './fake-hooks.js'
 
 const p = new URLSearchParams(window.location.search)
@@ -53,10 +50,7 @@ function Vy() {
   if (v === 'spel' || v === 'spel-facit')
     return <GameView room={room} players={players} teams={teams} me={players[0]} isHost />
   if (v === 'joingate') return <JoinGate code="DISCO7" onJoined={() => {}} />
-  if (v === 'konto') return <AuthPage />
-  if (v === 'profil') return <ProfilePage />
   if (v === 'integritet') return <PrivacyPage />
-  if (v === 'nytt-losenord') return <ResetPasswordPage />
   return <LandingPage />
 }
 

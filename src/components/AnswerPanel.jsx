@@ -28,6 +28,7 @@ const GROV_PEKARE =
  *   isHost   – visar "Visa svar nu"-knappen
  *   busy     – knappar disablade under pågående RPC
  *   clipPlaying – låten låter fortfarande (styr bara hjälptexterna)
+ *   timeUp   – svarstiden är slut: inget går att låsa in längre
  *   eraseRuleOn – suddregeln påslagen i rummet (styr bonusrutan)
  *   onLock   – (text, bonusYear) => void
  *   onReveal – () => void
@@ -43,6 +44,7 @@ export default function AnswerPanel({
   isHost,
   busy,
   clipPlaying = false,
+  timeUp = false,
   // Lagläge: bara lagkaptenen får låsa in. Övriga ser vem som svarar och
   // hänvisas till lagchatten. Solo är canAnswer alltid true.
   canAnswer = true,
@@ -99,7 +101,20 @@ export default function AnswerPanel({
 
   // --- Avslöjat: visa allas svar + facit ---
   if (revealed) {
-    const shown = [...roundAnswers].sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'sv'))
+    // Den som inte hann låsa in har ingen svarsrad. Visa dem ändå, som blanka –
+    // annars ser det ut som att de försvunnit ur rundan.
+    const svarat = new Set(roundAnswers.map(unitIdOf))
+    const blanka = (teamMode ? teams : players)
+      .filter((u) => !svarat.has(u.id))
+      .map((u) => ({
+        id: `blank-${u.id}`,
+        [teamMode ? 'team_id' : 'player_id']: u.id,
+        answer: '',
+        blank: true,
+      }))
+    const shown = [...roundAnswers, ...blanka].sort((a, b) =>
+      nameOf(a).localeCompare(nameOf(b), 'sv'),
+    )
     return (
       <section className="panel p-5 space-y-4">
         <div className="flex items-center justify-between">
@@ -158,7 +173,7 @@ export default function AnswerPanel({
                 {/* Värdens rättningsknappar. De satt tidigare som 24×22 px
                     ikoner – möjliga att träffa med en muspekare, men inte med
                     en tumme mitt i en runda. */}
-                {isHost && (
+                {isHost && !a.blank && (
                   <div className="mt-2 flex items-center gap-1.5 text-xs">
                     <span className="text-muted">Rätta:</span>
                     <button
@@ -330,6 +345,11 @@ export default function AnswerPanel({
                         ? `Låten spelar vidare tills alla ${unitWord} låst in…`
                         : `Väntar på att alla ${unitWord} låser in…`}
                     </p>
+                  </div>
+                ) : timeUp ? (
+                  <div className="mt-2 flex flex-1 flex-col items-center justify-center gap-1 py-3 text-center">
+                    <p className="font-display text-cream">Tiden är ute</p>
+                    <p className="text-xs text-muted">Inget svar låstes in. Facit visas strax.</p>
                   </div>
                 ) : !canAnswer ? (
                   /* Lagkamrat utan kaptensbindeln: ingen skrivruta, så två i

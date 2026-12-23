@@ -31,13 +31,13 @@ const STEG = [
     n: '2',
     c: '#22e6e6',
     t: 'Lyssna',
-    d: 'Ett klipp ur en slumpad låt spelas samtidigt hos alla. Ni har 30 sekunder, 45 sekunder eller en minut på er – värden väljer.',
+    d: 'Ett klipp ur en slumpad låt spelas i 25 sekunder, samtidigt hos alla.',
   },
   {
     n: '3',
     c: '#b6ff3c',
     t: 'Gissa',
-    d: 'Skriv ditt svar och lås in det redan medan låten spelar. När alla låst stoppas låten och svaren avslöjas samtidigt.',
+    d: 'Skriv ditt svar och lås in det redan medan låten spelar. När låten tystnat har ni 30 sekunder, en minut eller obegränsat med tid – värden väljer. Hinner du inte blir svaret blankt.',
   },
   {
     n: '4',

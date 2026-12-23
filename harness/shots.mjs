@@ -16,17 +16,15 @@ const vyer = [
   { namn: 'lobby-hjul-bygg', url: `${BAS}?v=lobby`, klick: 'text=Nej, var för sig', klick2: 'text=Vidare: välj hjul', klick3: 'text=Bygg själv' },
   { namn: 'spel', url: `${BAS}?v=spel` },
   { namn: 'spel-lag', url: `${BAS}?v=spel&lag=1` },
+  { namn: 'spel-svarstid', url: `${BAS}?v=spel&sek=35` },
+  { namn: 'spel-tiden-ute', url: `${BAS}?v=spel&sek=60` },
+  { namn: 'spel-obegransat', url: `${BAS}?v=spel&sek=60&svarstid=0` },
   { namn: 'spel-facit', url: `${BAS}?v=spel-facit` },
   { namn: 'spel-genre', url: `${BAS}?v=spel&kat=genre` },
   { namn: 'spel-foreefter', url: `${BAS}?v=spel&kat=before_after` },
   { namn: 'spel-chatt', url: `${BAS}?v=spel&lag=1`, klick: '[aria-label="Öppna lagchatten"]' },
   { namn: 'regler', url: `${BAS}?v=spel`, klick: '[aria-label="Så spelar man"]' },
-  { namn: 'konto', url: `${BAS}?v=konto` },
-  { namn: 'konto-gast', url: `${BAS}?v=konto&gast=1` },
-  { namn: 'konto-nytt', url: `${BAS}?v=konto&gast=1`, klick: 'text=Skapa konto' },
-  { namn: 'profil', url: `${BAS}?v=profil` },
   { namn: 'integritet', url: `${BAS}?v=integritet` },
-  { namn: 'nytt-losenord', url: `${BAS}?v=nytt-losenord` },
 ]
 
 // Vad sticker ut? Alla element vars högerkant ligger utanför viewporten, eller
