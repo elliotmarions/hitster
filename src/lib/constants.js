@@ -245,7 +245,7 @@ export const SVARSTIDER = [OBEGRANSAD, 30, 60]
 // ställer om rummet direkt när det skapats.
 export const STANDARD_SVARSTID = OBEGRANSAD
 export function svarstidLabel(s) {
-  if (s === OBEGRANSAD) return 'Obegränsat'
+  if (s === OBEGRANSAD) return 'Ingen gräns'
   return s === 60 ? '1 min' : `${s} s`
 }
 // Rummets svarstid i sekunder (0 = obegränsat). Faller tillbaka på standarden
