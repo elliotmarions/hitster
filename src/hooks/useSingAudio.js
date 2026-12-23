@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { SING_FACIT_SECONDS } from '../lib/constants'
+import { singPart } from '../lib/game'
 import { useVolume } from '../context/VolumeContext.jsx'
 import { serverNow, syncServerTime } from '../lib/serverTime'
 
@@ -15,6 +15,9 @@ const SILENCE =
  *   Facit   när värden spelar facit fortsätter klippet FRÅN SAMMA STÄLLE vid
  *           sing_reveal_at, i SING_FACIT_SECONDS sekunder.
  *
+ * Värden kan spela båda delarna igen (sing_replay_part/sing_replay_at, 0092).
+ * Vilken del som gäller just nu avgörs av singPart() i lib/game.js.
+ *
  * Kommer man in sent spolas klippet fram till där de andra är, så länge det
  * finns något vettigt kvar att höra av delen.
  *
@@ -25,7 +28,7 @@ export function useSingAudio(round) {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const unlockedRef = useRef(false)
-  const playedRef = useRef('') // "<rund-id>:<del>" som faktiskt kommit igång
+  const playedRef = useRef('') // "<rund-id>:<del>:<start>" som faktiskt kommit igång
   const { volume, setVolume } = useVolume()
   const volumeRef = useRef(volume)
 
@@ -88,19 +91,22 @@ export function useSingAudio(round) {
 
   const roundId = round?.id ?? null
   const url = round?.current_track_id ?? null
-  const startMs = round?.timer_start_at ? new Date(round.timer_start_at).getTime() : null
-  const cutAt = round?.sing_cut_at != null ? Number(round.sing_cut_at) : null
-  const revealMs = round?.sing_reveal_at ? new Date(round.sing_reveal_at).getTime() : null
+  const part = singPart(round)
+  const key = part ? `${roundId}:${part.part}:${part.at}` : null
+  const { at: atMs, from, length } = part ?? {}
 
-  // Spela en del av klippet: från `from` sekunder in i klippet, med start vid
-  // `atMs` (serverklocka), i `length` sekunder.
-  function schedule(key, atMs, from, length) {
-    if (playedRef.current === key) return () => {}
+  // Spela den aktuella delen: från `from` sekunder in i klippet, med start vid
+  // `atMs` (serverklocka), i `length` sekunder. Byts delen tystas den förra av
+  // städningen, så en omspelning mitt i facit klipps inte av facits stopptid.
+  useEffect(() => {
+    if (!key || !url) return undefined
+    if (playedRef.current === key) return undefined
     const a = getAudio()
     if (a.src !== url) {
       a.src = url
       a.load()
     }
+    let borta = false
     let stopId = null
     const go = () => {
       const late = Math.max(0, (serverNow() - atMs) / 1000)
@@ -113,11 +119,16 @@ export function useSingAudio(round) {
       setError('')
       a.play().then(
         () => {
+          if (borta) return
           playedRef.current = key
-          const left = atMs + length * 1000 - serverNow()
+          // Stoppet räknas i LÅTEN, inte på klockan: stoppunkten ligger i pausen
+          // mellan två fraser (0091), och en enhet som kom igång en halv
+          // sekund sent skulle annars tystna mitt i ett ord.
+          const left = (from + length - a.currentTime) * 1000
           stopId = setTimeout(() => a.pause(), Math.max(0, left))
         },
         (e) => {
+          if (borta) return // avbruten av nästa del, inget fel
           if (e?.name === 'NotAllowedError') {
             unlockedRef.current = false
             setReady(false)
@@ -128,25 +139,16 @@ export function useSingAudio(round) {
     }
     const startId = setTimeout(go, Math.max(0, atMs - serverNow()))
     return () => {
+      borta = true
       clearTimeout(startId)
-      if (stopId) clearTimeout(stopId)
+      if (stopId) {
+        clearTimeout(stopId)
+        a.pause()
+        playedRef.current = ''
+      }
     }
-  }
-
-  // Början: 0 → stoppunkten.
-  useEffect(() => {
-    if (!roundId || !url || startMs == null || cutAt == null || revealMs != null) return undefined
-    return schedule(`${roundId}:start`, startMs, 0, cutAt)
-    // `ready`: en upplåsning mitt i början ska dra igång klippet.
-  }, [roundId, url, startMs, cutAt, revealMs, ready])
-
-  // Facit: stoppunkten → stoppunkten + SING_FACIT_SECONDS. Början tystas först,
-  // om den av någon anledning fortfarande ljuder.
-  useEffect(() => {
-    if (!roundId || !url || cutAt == null || revealMs == null) return undefined
-    if (audioRef.current && playedRef.current === `${roundId}:start`) audioRef.current.pause()
-    return schedule(`${roundId}:facit`, revealMs, cutAt, SING_FACIT_SECONDS)
-  }, [roundId, url, cutAt, revealMs, ready])
+    // `ready`: en upplåsning mitt i en del ska dra igång klippet.
+  }, [key, url, atMs, from, length, ready])
 
   // Ny tur: tysta det som eventuellt hänger kvar från förra.
   useEffect(() => {

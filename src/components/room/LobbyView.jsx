@@ -292,6 +292,17 @@ export default function LobbyView({
   const valjLage = (lage) =>
     skrivVal(lage === 'sing' ? { game_mode: 'sing', team_mode: true } : { game_mode: 'bingo' })
   const malet = singTargetFor(view)
+  // Lag som faktiskt kommer att spela: de med spelare, plus ett eget lag för
+  // varje spelare utan lag (så gör start_game). Färre än två går inte att spela.
+  const lagIStarten =
+    teams.filter((t) => players.some((p) => p.team_id === t.id)).length +
+    players.filter((p) => !p.team_id).length
+  const singHinder =
+    players.length < 2
+      ? 'Minst två spelare behövs'
+      : lagIStarten < 2
+        ? 'Minst två lag behöver spelare'
+        : null
 
   // En kategori-knapp – delas av de breda potterna, åldersspannen och genrerna.
   // Chipen visar INTE sin egen pottstorlek: tolv siffror som ändå inte går att
@@ -627,7 +638,7 @@ export default function LobbyView({
               <span className="font-display text-cream">Ni spelar i lag</span>
               <span className="mt-0.5 block text-xs text-muted">
                 {sjung
-                  ? 'Dela in lagen under Spelare. Lagen turas om att sjunga vidare.'
+                  ? 'Spelarna fördelas på två lag. Flytta dem eller lägg till fler lag under Spelare.'
                   : 'Dela in lagen under Spelare. Laget delar bricka, och kaptenen låser svaret.'}
               </span>
             </span>
@@ -651,8 +662,8 @@ export default function LobbyView({
           {!isHost ? (
             <span className="text-sm text-muted">Väntar på att värden startar spelet…</span>
           ) : steg === 1 && sjung ? (
-            <NeonButton onClick={handleStart} disabled={busy || players.length < 2}>
-              {busy ? 'Startar…' : players.length < 2 ? 'Minst två spelare behövs' : 'Starta spel'}
+            <NeonButton onClick={handleStart} disabled={busy || Boolean(singHinder)}>
+              {busy ? 'Startar…' : singHinder ?? 'Starta spel'}
             </NeonButton>
           ) : steg === 1 ? (
             /* Musiken är vald – nästa fråga är vad hjulet ska fråga om.

@@ -26,3 +26,6 @@ node harness/probe.mjs              # pekar ut vilket element som spränger bred
 `vite.harness.config.js` byter ut `lib/supabase`, `useGame`, `useSyncedAudio`
 och `useTeamChat` mot attrapper i den här mappen, så vyerna kan renderas med
 påhittad data. `harness/main.jsx` väljer vy via `?v=` (se listan i `shots.mjs`).
+
+Sjung vidare: `?v=sjung&lag=1&fas=lyssna|sjung|facit|dom`, plus `&igen=start|facit`
+(omspelning), `&poang=5,4` (rätt per lag), `&vinst=1` och `&jag=1` (inte värd).

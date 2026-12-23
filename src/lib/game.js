@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import { GRID } from './constants'
+import { GRID, SING_FACIT_SECONDS } from './constants'
 import { translateDbError } from './errors'
 
 // --- RPC-wrappers (all spellogik är server-auktoritativ) ---
@@ -175,6 +175,40 @@ export async function singReveal(roomId) {
 export async function singJudge(roomId, correct) {
   const { error } = await supabase.rpc('sing_judge', { p_room_id: roomId, p_correct: correct })
   if (error) throw translateDbError(error)
+}
+
+// Byt låt: samma lag får en ny låt och turen räknas inte. roundId är turen
+// knappen hör till, så att ett dubbelklick inte byter bort även den nya.
+export async function singSkip(roomId, roundId) {
+  const { error } = await supabase.rpc('sing_skip', { p_room_id: roomId, p_round_id: roundId })
+  if (error) throw translateDbError(error)
+}
+
+// Spela början ('start') eller facit ('facit') igen, hos alla samtidigt.
+export async function singReplay(roomId, part) {
+  const { error } = await supabase.rpc('sing_replay', { p_room_id: roomId, p_part: part })
+  if (error) throw translateDbError(error)
+}
+
+// Vilken del av klippet som gäller just nu: den som startades senast. Början
+// går 0 → stoppunkten, facit från stoppunkten i SING_FACIT_SECONDS sekunder.
+// Används av både ljudet och skärmen, så att de aldrig säger olika saker.
+export function singPart(round) {
+  if (!round?.current_track_id || !round.timer_start_at || round.sing_cut_at == null) return null
+  const cutAt = Number(round.sing_cut_at)
+  const ms = (t) => (t ? new Date(t).getTime() : -Infinity)
+  const startAt = ms(round.timer_start_at)
+  const revealAt = ms(round.sing_reveal_at)
+  const replayAt = ms(round.sing_replay_at)
+  const replay = replayAt > Math.max(startAt, revealAt)
+  const part = replay ? round.sing_replay_part : revealAt > startAt ? 'facit' : 'start'
+  return {
+    part,
+    replay,
+    at: Math.max(startAt, revealAt, replayAt),
+    from: part === 'facit' ? cutAt : 0,
+    length: part === 'facit' ? SING_FACIT_SECONDS : cutAt,
+  }
 }
 
 export async function resetGame(roomId, backToLobby = false) {

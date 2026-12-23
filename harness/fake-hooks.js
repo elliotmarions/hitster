@@ -41,6 +41,25 @@ function grid(room, filled = 6) {
   return celler
 }
 
+// ?v=sjung&fas=lyssna|sjung|facit|dom &igen=start|facit – Sjung vidare.
+function sjungRunda() {
+  const fas = params().get('fas') ?? 'sjung'
+  const igen = params().get('igen')
+  const sen = (s) => new Date(LADDAD - s * 1000).toISOString()
+  const revealed = fas === 'facit' || fas === 'dom'
+  return {
+    id: 'rd1', room_id: 'r1', round_number: 4, category: 'sing', state: 'playing',
+    current_track_id: 'https://exempel.invalid/klipp.m4a',
+    sing_team_id: 't2', sing_lap: 2, sing_cut_at: 11,
+    timer_start_at: sen(fas === 'lyssna' ? 3 : 60),
+    answers_revealed: revealed,
+    sing_reveal_at: revealed ? sen(igen ? 30 : 2) : null,
+    sing_replay_part: igen, sing_replay_at: igen ? sen(1) : null,
+    sing_verdict: fas === 'dom' ? true : null,
+  }
+}
+const LADDAD = Date.now()
+
 export function useGame() {
   const v = scenario()
   const revealed = v === 'spel-facit'
@@ -75,6 +94,12 @@ export function useGame() {
     ? { name: 'Born to Run (Remastered 2005 Version)', artist: 'Bruce Springsteen', year: 1975 }
     : null
   const noop = useCallback(() => {}, [])
+  if (v === 'sjung')
+    return {
+      round: sjungRunda(),
+      facit: { name: 'Dancing Queen', artist: 'ABBA', year: 1976 },
+      cards: [], answers: [], refetch: noop,
+    }
   return { round, cards, answers, facit, refetch: noop, optimisticCell: noop, optimisticOverride: noop }
 }
 

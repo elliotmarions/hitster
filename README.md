@@ -29,7 +29,18 @@ tidsstämpel. Röst/video för häcklandet sköts utanför appen (Discord e.d.).
    **lagläge** (gemensam bricka + gemensamt svar per lag, plus en **privat lagchatt**
    där laget resonerar utan att motståndarna ser), **svenskt läge** (bara
    svenska låtar). Det finns ingen inloggning eller statistik – spelet är till för stunden.
+
 Spelläget **Sjung vidare** låter lagen sjunga fortsättningen på en låt som tystnar.
+Det börjar med två lag och spelarna fördelas jämnt; värden kan flytta och lägga till.
+Först till målet vinner, men omgången sjungs klart så att alla får lika många
+chanser, och står det lika blir det utslagsomgång. Värden kan spela början och facit
+igen och **byta låt** utan att turen räknas.
+
+Bara låtar där det sjungs text direkt efter stoppet används. Det är avgjort i förväg
+av `scripts/analyze-vocals.py` (separerar sången, taltolkar den och jämför med låtens
+riktiga text), och resultatet ligger i `track_pool.sing_url`/`sing_cuts` via
+`scripts/build-sing-migration.py`. **Nya låtar i potten måste analyseras** innan de
+kan dyka upp här; bingon påverkas inte.
 
 ---
 

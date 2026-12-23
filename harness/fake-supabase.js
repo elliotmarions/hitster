@@ -27,11 +27,18 @@ const gast = params.get('gast') === '1'
 const user = { id: 'u-me', email: 'elliot@example.com', is_anonymous: gast }
 const session = gast ? null : { user, access_token: 'x' }
 
+// ?poang=5,4 – rätt per lag i Sjung vidare (t1, t2).
+const poang = (params.get('poang') ?? '3,2').split(',').map(Number)
+const RUNDOR = {
+  data: poang.flatMap((n, i) => Array.from({ length: n }, () => ({ sing_team_id: `t${i + 1}` }))),
+  error: null,
+}
+
 export const supabase = {
-  from: () => chain(RESULT),
+  from: (t) => chain(t === 'rounds' ? RUNDOR : RESULT),
   rpc: (name) => {
     ;(window.__rpc ??= []).push({ name, t: Date.now() })
-    return chain({ data: name === 'track_pool_selection_count' ? ANTAL : null, error: null })
+    return chain({ data: name.startsWith('track_pool_s') ? ANTAL : null, error: null })
   },
   channel: () => {
     const ch = { on: () => ch, subscribe: () => ch, unsubscribe: () => {}, send: () => {} }

@@ -4,10 +4,19 @@ import { supabase } from '../../lib/supabase.js'
 import { useNavGuard } from '../../context/NavGuardContext.jsx'
 import { useGame } from '../../hooks/useGame.js'
 import { useSingAudio } from '../../hooks/useSingAudio.js'
-import { pollTrackStart, resetGame, singJudge, singNextTurn, singReveal } from '../../lib/game.js'
+import {
+  pollTrackStart,
+  resetGame,
+  singJudge,
+  singNextTurn,
+  singPart,
+  singReplay,
+  singReveal,
+  singSkip,
+} from '../../lib/game.js'
 import { leaveRoom } from '../../lib/rooms.js'
 import { serverNow } from '../../lib/serverTime.js'
-import { SING_FACIT_SECONDS, TEAM_COLORS, singTargetFor } from '../../lib/constants.js'
+import { TEAM_COLORS, singTargetFor } from '../../lib/constants.js'
 import Countdown from '../Countdown.jsx'
 import HostLeftNotice from '../HostLeftNotice.jsx'
 import VolumeControl from '../VolumeControl.jsx'
@@ -22,7 +31,9 @@ import ConfirmDialog from '../ui/ConfirmDialog.jsx'
  * En tur = en runda. Värden drar låten, appen spelar början och tystnar vid
  * sing_cut_at, laget på tur sjunger fortsättningen. Värden spelar facit (låten
  * fortsätter från samma ställe och titeln visas), de andra lagen dömer
- * Rätt/Fel. Först till rooms.sing_target rätt vinner.
+ * Rätt/Fel. Först till rooms.sing_target rätt vinner, men de som har sin tur
+ * kvar i omgången får sjunga klart om de kan komma ikapp (0092). Värden kan
+ * byta låt utan att turen räknas, och spela början och facit igen.
  *
  * Poängen lagras inte – den räknas ur rundorna, precis som servern gör.
  */
@@ -90,21 +101,19 @@ export default function SingView({ room, players, teams, me, isHost }) {
   const cutAt = round?.sing_cut_at != null ? Number(round.sing_cut_at) : 0
   const cutMs = startMs != null ? startMs + cutAt * 1000 : null
   const revealed = Boolean(round?.answers_revealed)
-  const revealMs = round?.sing_reveal_at ? new Date(round.sing_reveal_at).getTime() : null
+  const part = singPart(round)
+  const partEnd = part ? part.at + part.length * 1000 : null
   const verdict = round?.sing_verdict ?? null
 
   const searching = Boolean(round) && !hasTrack && round.state === 'loading'
   const beforeStart = hasTrack && startMs != null && now < startMs
   const listening = hasTrack && !revealed && startMs != null && now >= startMs && now < cutMs
   const singing = hasTrack && !revealed && cutMs != null && now >= cutMs
-  const facitPlaying = revealed && revealMs != null && now < revealMs + SING_FACIT_SECONDS * 1000
+  // Det som ljuder just nu (eller strax ska göra det) efter att låten tystnat.
+  const playingPart = part && (part.replay || revealed) && now < partEnd ? part.part : null
 
   // Klockan tickar bara medan något på skärmen beror på den.
-  const clockUntil = revealMs
-    ? revealMs + SING_FACIT_SECONDS * 1000 + 500
-    : cutMs
-      ? cutMs + 500
-      : null
+  const clockUntil = partEnd != null ? partEnd + 500 : null
   useEffect(() => {
     if (clockUntil == null) return undefined
     setNow(serverNow())
@@ -150,6 +159,8 @@ export default function SingView({ room, players, teams, me, isHost }) {
 
   const onNext = () => run(() => singNextTurn(room.id))
   const onReveal = () => run(() => singReveal(room.id))
+  const onSkip = () => run(() => singSkip(room.id, round.id))
+  const onReplay = (del) => run(() => singReplay(room.id, del))
   const onJudge = (correct) => run(() => singJudge(room.id, correct))
   const onPlayAgain = () => run(() => resetGame(room.id, false))
   const onBackToLobby = () => run(() => resetGame(room.id, true))
@@ -162,6 +173,12 @@ export default function SingView({ room, players, teams, me, isHost }) {
     }
     navigate('/')
   }
+
+  // Slutet (samma regler som _sing_winner på servern): någon har nått målet men
+  // matchen är inte avgjord, för att andra lag har sin tur kvar eller står lika.
+  const top = Math.max(0, ...playing.map((t) => scores[t.id] ?? 0))
+  const leaders = playing.filter((t) => (scores[t.id] ?? 0) === top)
+  const slutspel = finished || top < target ? null : leaders.length > 1 ? 'lika' : 'sista'
 
   const winner = finished && !hostLeft ? teamById(room.winner_team_id) : null
   const iWon = Boolean(winner) && me?.team_id === winner.id
@@ -249,6 +266,19 @@ export default function SingView({ room, players, teams, me, isHost }) {
         })}
       </section>
 
+      {slutspel && (
+        <div className="panel-inset p-3.5 text-center" style={{ borderColor: '#ffc93c' }}>
+          <p className="font-display text-cream">
+            {slutspel === 'lika' ? 'Lika – det blir utslagsomgång!' : `${leaders[0].name} har nått ${target}!`}
+          </p>
+          <p className="mt-1 text-sm text-muted">
+            {slutspel === 'lika'
+              ? 'Lagen i topp fortsätter tills ett av dem leder ensamt efter varsin låt.'
+              : 'Omgången sjungs klart, så alla får lika många chanser.'}
+          </p>
+        </div>
+      )}
+
       {/* Vinst */}
       {winner && (
         <section
@@ -326,6 +356,7 @@ export default function SingView({ room, players, teams, me, isHost }) {
                   <p className="mt-2 text-sm text-muted">
                     Låten tystnar snart. {myTeamOnTurn ? 'Var redo att ta över!' : 'Sedan är det deras tur.'}
                   </p>
+                  {isHost && listening && <HostTools busy={busy} onSkip={onSkip} />}
                   {listening && (
                     <div className="mx-auto mt-5 h-2 max-w-sm overflow-hidden rounded-full bg-white/10">
                       <div
@@ -353,12 +384,16 @@ export default function SingView({ room, players, teams, me, isHost }) {
                       : `${turnTeam?.name || 'Laget'} sjunger fortsättningen – ingen tidsgräns.`}
                   </p>
                   <div className="mt-5">
+                    {playingPart === 'start' ? (
+                      <p className="mb-4 font-display text-lg text-cream">🔁 Början spelas igen…</p>
+                    ) : null}
                     {isHost ? (
                       <NeonButton onClick={onReveal} disabled={busy}>Spela facit</NeonButton>
                     ) : (
                       <p className="text-sm text-muted">Värden spelar facit när laget sjungit klart.</p>
                     )}
                   </div>
+                  {isHost && <HostTools busy={busy} onSkip={onSkip} onStart={() => onReplay('start')} />}
                 </>
               )}
             </div>
@@ -366,12 +401,26 @@ export default function SingView({ room, players, teams, me, isHost }) {
 
           {revealed && (
             <div className="py-4">
-              <p className="label">{facitPlaying ? '🎶 Så här gick den' : 'Facit'}</p>
+              <p className="label">
+                {playingPart === 'facit'
+                  ? '🎶 Så här gick den'
+                  : playingPart === 'start'
+                    ? '🔁 Början spelas igen'
+                    : 'Facit'}
+              </p>
               <p className="mt-3 font-display text-3xl text-cream">{facit?.name || '…'}</p>
               <p className="mt-1 text-muted">
                 {facit?.artist}
                 {facit?.year ? ` · ${facit.year}` : ''}
               </p>
+              {isHost && (
+                <HostTools
+                  busy={busy}
+                  onStart={() => onReplay('start')}
+                  onFacit={() => onReplay('facit')}
+                  onSkip={verdict === null ? onSkip : undefined}
+                />
+              )}
 
               <div className="mx-auto mt-6 max-w-md">
                 <p className="text-sm text-cream">
@@ -423,6 +472,31 @@ export default function SingView({ room, players, teams, me, isHost }) {
       {(err || audio.error) && <p className="text-center text-sm text-magenta">{err || audio.error}</p>}
 
       <TeamChat room={room} me={me} teams={teams} />
+    </div>
+  )
+}
+
+// Värdens hjälpknappar under scenen: hör en del igen eller byt bort låten.
+// Bara de knappar som har något att göra i den aktuella fasen visas.
+function HostTools({ busy, onStart, onFacit, onSkip }) {
+  const knappar = [
+    onStart && ['🔁 Början igen', onStart],
+    onFacit && ['🔁 Facit igen', onFacit],
+    onSkip && ['⏭ Byt låt', onSkip],
+  ].filter(Boolean)
+  return (
+    <div className="mt-5 flex flex-wrap justify-center gap-2">
+      {knappar.map(([label, onClick]) => (
+        <button
+          key={label}
+          type="button"
+          onClick={onClick}
+          disabled={busy}
+          className="min-h-10 cursor-pointer rounded-lg border border-white/15 px-3.5 font-display text-sm text-cream transition hover:border-white/40 disabled:cursor-default disabled:opacity-60"
+        >
+          {label}
+        </button>
+      ))}
     </div>
   )
 }
