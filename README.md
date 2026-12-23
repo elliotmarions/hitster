@@ -42,9 +42,9 @@ riktiga text), och resultatet ligger i `track_pool.sing_url`/`sing_cuts` via
 `scripts/build-sing-migration.py`. **Nya låtar i potten måste analyseras** innan de
 kan dyka upp här; bingon påverkas inte.
 
-Genomlyssningen är inte färdig: `scripts/data/sing-klara.jsonl.gz` är det som är klart
-och `sing-kvar.jsonl.gz` det som återstår. Packa upp båda, kör `analyze-vocals.py` med
-kvar-filen in och klara-filen ut, och bygg en ny migration av resultatet.
+Resultatet av genomlyssningen (dec 2026, 5 654 låtar) ligger i
+`scripts/data/sing-klara.jsonl.gz`. Vid påfyllning: packa upp den som ut-fil till
+`analyze-vocals.py`, så hoppas de klara över, och bygg en ny migration av resultatet.
 
 ---
 
