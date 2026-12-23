@@ -261,6 +261,17 @@ export function singTargetFor(room) {
   const t = room?.sing_target
   return SING_TARGETS.includes(t) ? t : STANDARD_SING_TARGET
 }
+// Svårighet (0095): Lätt drar bara kända låtar, Svår hela potten. Nya rum
+// börjar på Lätt (databasens standard). Nycklarna MÅSTE spegla
+// rooms_difficulty_check. null = databasen saknar kolumnen, visa inget val.
+export const SVARIGHETER = [
+  { key: 'easy', label: '😎 Lätt', hint: 'Bara kända hits från varje årtionde', neon: '#b6ff3c' },
+  { key: 'hard', label: '🔥 Svår', hint: 'Alla låtar, även mindre kända', neon: '#ff8a3c' },
+]
+export function difficultyFor(room) {
+  const d = room?.difficulty
+  return SVARIGHETER.some((s) => s.key === d) ? d : null
+}
 // Ingen tidsgräns när laget sjunger: värden spelar facit när laget är klart.
 // Hur länge facit spelar vidare efter stoppunkten (klippet är ~30 s långt).
 export const SING_FACIT_SECONDS = 12

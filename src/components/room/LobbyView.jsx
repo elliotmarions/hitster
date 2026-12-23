@@ -22,7 +22,9 @@ import {
   POOL_CATEGORIES,
   SVARSTIDER,
   SING_TARGETS,
+  SVARIGHETER,
   answerSecondsFor,
+  difficultyFor,
   svarstidLabel,
   singTargetFor,
   TOMT_VAL,
@@ -109,7 +111,8 @@ export default function LobbyView({
   //
   // Nyckeln är serialiserad: `val` är ett nytt objekt varje rendering, så en
   // beroendelista på objektet självt hade kört effekten i all oändlighet.
-  const val = selectionFrom(view)
+  const svarighet = difficultyFor(view)
+  const val = { ...selectionFrom(view), difficulty: svarighet }
   const sjungRaknare = view.game_mode === 'sing'
   const valNyckel = JSON.stringify(val)
   useEffect(() => {
@@ -340,6 +343,35 @@ export default function LobbyView({
     )
   }
 
+  // Två stora knappar där exakt en är vald (spelläge, svårighet).
+  function renderVal(namn, alternativ, vald, onValj) {
+    return (
+      <div role="radiogroup" aria-label={namn} className="grid grid-cols-2 gap-3">
+        {alternativ.map((m) => {
+          const active = vald === m.key
+          return (
+            <button
+              key={m.key}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              disabled={!isHost}
+              onClick={() => onValj(m.key)}
+              className="panel-inset flex cursor-pointer flex-col gap-1 p-3.5 text-left transition disabled:cursor-default disabled:opacity-60"
+              style={{
+                borderColor: active ? m.neon : undefined,
+                boxShadow: active ? `0 0 22px -8px ${m.neon}` : undefined,
+              }}
+            >
+              <span className="font-display text-cream">{m.label}</span>
+              <span className="text-xs text-muted">{m.hint}</span>
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       <ConfirmDialog
@@ -425,33 +457,23 @@ export default function LobbyView({
         <>
         <div className="mt-6">
           <p className="label mb-2">Spelläge</p>
-          <div role="radiogroup" aria-label="Spelläge" className="grid grid-cols-2 gap-3">
-            {[
+          {renderVal(
+            'Spelläge',
+            [
               { key: 'bingo', label: '🎯 Bingo', hint: 'Snurra hjulet, gissa och kryssa brickan', neon: '#22e6e6' },
               { key: 'sing', label: '🎤 Sjung vidare', hint: 'Låten tystnar – laget sjunger resten', neon: '#ff4d9d' },
-            ].map((m) => {
-              const active = (view.game_mode || 'bingo') === m.key
-              return (
-                <button
-                  key={m.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  disabled={!isHost}
-                  onClick={() => valjLage(m.key)}
-                  className="panel-inset flex cursor-pointer flex-col gap-1 p-3.5 text-left transition disabled:cursor-default disabled:opacity-60"
-                  style={{
-                    borderColor: active ? m.neon : undefined,
-                    boxShadow: active ? `0 0 22px -8px ${m.neon}` : undefined,
-                  }}
-                >
-                  <span className="font-display text-cream">{m.label}</span>
-                  <span className="text-xs text-muted">{m.hint}</span>
-                </button>
-              )
-            })}
-          </div>
+            ],
+            view.game_mode || 'bingo',
+            valjLage,
+          )}
         </div>
+
+        {svarighet && (
+          <div className="mt-6">
+            <p className="label mb-2">Svårighet</p>
+            {renderVal('Svårighet', SVARIGHETER, svarighet, (d) => skrivVal({ difficulty: d }))}
+          </div>
+        )}
 
         {/* Urval – fritt multival. Union inom varje rad, snitt mellan raderna:
             "Svenska + 20–29 år + 30–39 år + Pop" = svensk pop ur endera eran. */}
@@ -523,15 +545,19 @@ export default function LobbyView({
                   {selCount === null ? '—' : selCount.toLocaleString('sv-SE')}
                 </p>
                 <p className="mt-1 text-[11px] text-muted">
-                  {selCount === null ? 'räknar…' : sjungRaknare ? 'sjungbara låtar' : 'låtar'}
+                  {selCount === null
+                    ? 'räknar…'
+                    : `${svarighet === 'easy' ? 'kända ' : ''}${sjungRaknare ? 'sjungbara ' : ''}låtar`}
                 </p>
               </div>
             </div>
             {selCount !== null && selCount < 25 && (
               <p className="mt-2 text-xs" style={{ color: '#ff8a3c' }}>
-                {sjungRaknare
-                  ? `Tunn pott – ${selCount} sjungbara låtar. Samma låtar börjar återkomma; bredda urvalet om ni kan.`
-                  : `Tunn pott – ${selCount} låtar. Samma låtar börjar återkomma, och med färre än 25 kan brickan bli svår att fylla.`}
+                {svarighet === 'easy'
+                  ? `Bara ${selCount} kända ${sjungRaknare ? 'sjungbara ' : ''}låtar i ert urval. När de är slut kommer mindre kända låtar.`
+                  : sjungRaknare
+                    ? `Tunn pott – ${selCount} sjungbara låtar. Samma låtar börjar återkomma; bredda urvalet om ni kan.`
+                    : `Tunn pott – ${selCount} låtar. Samma låtar börjar återkomma, och med färre än 25 kan brickan bli svår att fylla.`}
               </p>
             )}
 

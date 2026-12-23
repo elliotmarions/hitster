@@ -18,6 +18,7 @@ const ROOM = {
   erase_rule_enabled: true,
   answer_seconds: Number(params().get('svarstid') ?? 30),
   team_mode: false,
+  difficulty: params().get('svarighet') ?? 'easy',
   swedish_mode: true,
   year_bands: [
     { min: 1965, max: 1974 },
