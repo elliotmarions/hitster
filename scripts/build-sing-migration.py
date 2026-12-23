@@ -6,6 +6,7 @@
 import json
 import sys
 
+LIKHET = 64  # samma gräns som i analyze-vocals.py
 PREFIX = "https://audio-ssl.itunes.apple.com/itunes-assets/"
 HUVUD = """-- =====================================================================
 --  LÅTSNURRAN – var låten tystnar i Sjung vidare
@@ -56,7 +57,9 @@ def q(s):
 rader = {}
 for l in open(sys.argv[1]):
     r = json.loads(l)
-    if r.get("cuts") and r["url"].startswith(PREFIX):
+    lika = {c: m for (c, _), m in zip(r.get("hort", []), r.get("likhet", []))}
+    r["cuts"] = [c for c in r.get("cuts", []) if (lika.get(c) or 0) >= LIKHET]
+    if r["cuts"] and r["url"].startswith(PREFIX):
         rader[r["id"]] = r
 print(HUVUD)
 v = [

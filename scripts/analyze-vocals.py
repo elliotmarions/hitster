@@ -19,7 +19,7 @@ förstör turen.
 
   python scripts/analyze-vocals.py in.jsonl ut.jsonl --modeller KATALOG [-j 4]
 
-in.jsonl: en rad per låt med minst {"url", "title", "artist", "sv"}; övriga fält följer med till
+in.jsonl: en rad per låt med minst {"url", "title", "artist"}; övriga fält följer med till
 ut.jsonl tillsammans med "cuts" (godkända stopp i sekunder), "hort" (vad som
 sjungs efter varje prövat stopp) och "likhet" (mot den riktiga texten). Körningen kan avbrytas och återupptas.
 
@@ -47,8 +47,9 @@ SR = 44100
 HOP = 0.05
 CUT_MIN, CUT_MAX = 8.0, 16.5  # facit spelar 12 s vidare, klippet är ~30 s
 EFTER = 9.0  # så långt efter stoppet kontrolleras texten
-MAX_CUTS = 2
-LIKHET = 58  # rapidfuzz partial_ratio mot texten
+MAX_CUTS = 1  # fler ger omväxling men tar längre tid; en räcker, låtar återkommer sällan
+MAX_FORSOK = 3
+LIKHET = 64  # rapidfuzz partial_ratio. Kalibrerat: rätt text median 86, fel låts text 99:e percentil 58
 
 # Ord som inte är text att sjunga med i.
 UTFYLLNAD = set(
@@ -83,6 +84,7 @@ def init(modeller, whisper):
             decoder=f"{w}-decoder.int8.onnx",
             tokens=f"{w}-tokens.txt",
             language=sprak,
+            tail_paddings=300,  # 35 % snabbare än standard, samma text; 100 gav bortfall
             num_threads=1,
         )
         for sprak in ("", "sv")
@@ -170,7 +172,7 @@ def kandidater(akt):
     for _, c in ut:
         if all(abs(c - v) >= 1.5 for v in valda):
             valda.append(c)
-    return valda[: MAX_CUTS + 1]
+    return valda[:MAX_FORSOK]
 
 
 def skriv_ut(asr, sang, a, b):
@@ -208,6 +210,13 @@ def latttext(titel, artist):
     return []
 
 
+def pa_svenska(texter):
+    # Pottens sv betyder svensk ARTIST – ABBA och Roxette sjunger på engelska.
+    ord_ = " ".join(texter).split()
+    vanliga = {"och", "jag", "är", "det", "inte", "att", "på", "som", "för", "mig", "dig", "en", "han", "hon"}
+    return sum(o in vanliga for o in ord_) > 0.08 * len(ord_)
+
+
 def likhet(hort, texter):
     return max((fuzz.partial_ratio(rensa(hort), t) for t in texter), default=None)
 
@@ -220,11 +229,12 @@ def analysera(rad):
         sang, komp = np.array(stems[0].data), np.array(stems[1].data)
         kand = [c for c in kandidater(sjunger(sang, komp)) if c + 12 <= langd + 0.5]
         facit = latttext(rad["title"], rad["artist"]) if kand and rad.get("title") else []
+        asr = _sv if pa_svenska(facit) else _asr
         cuts, hort, lika = [], [], []
         for c in kand if facit else []:
             if len(cuts) == MAX_CUTS:
                 break
-            t = skriv_ut(_sv if rad.get("sv") else _asr, sang, c, c + EFTER)
+            t = skriv_ut(asr, sang, c, c + EFTER)
             m = likhet(t, facit)
             if ar_text(t) and m is not None and m >= LIKHET:
                 cuts.append(c)
