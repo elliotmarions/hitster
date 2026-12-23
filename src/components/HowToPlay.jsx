@@ -37,7 +37,7 @@ const STEG = [
     n: '3',
     c: '#b6ff3c',
     t: 'Gissa',
-    d: 'Skriv ditt svar och lås in det redan medan låten spelar. När låten tystnat har ni 30 sekunder, en minut eller obegränsat med tid – värden väljer. Hinner du inte blir svaret blankt.',
+    d: 'Skriv ditt svar och lås in det redan medan låten spelar. Ta den tid ni behöver, om inte värden valt en gräns på 30 sekunder eller en minut. Då blir svaret blankt om du inte hinner.',
   },
   {
     n: '4',

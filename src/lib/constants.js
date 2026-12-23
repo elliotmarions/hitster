@@ -240,8 +240,10 @@ export const CLIP_SECONDS = 25
 // Svarstiderna värden kan välja mellan i lobbyn. 0 = obegränsat. MÅSTE spegla
 // serverns rooms_answer_seconds_check (0090).
 export const OBEGRANSAD = 0
-export const SVARSTIDER = [30, 60, OBEGRANSAD]
-export const STANDARD_SVARSTID = 30
+export const SVARSTIDER = [OBEGRANSAD, 30, 60]
+// Nya rum har ingen tidsgräns. Databasens egen standard är 30 s; createRoom
+// ställer om rummet direkt när det skapats.
+export const STANDARD_SVARSTID = OBEGRANSAD
 export function svarstidLabel(s) {
   if (s === OBEGRANSAD) return 'Obegränsat'
   return s === 60 ? '1 min' : `${s} s`

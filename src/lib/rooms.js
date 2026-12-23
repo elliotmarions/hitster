@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { translateDbError } from './errors'
+import { STANDARD_SVARSTID } from './constants'
 
 // Normaliserar en inklistrad rumskod: versaler, utan mellanslag/bindestreck.
 export function normalizeCode(input) {
@@ -17,6 +18,15 @@ export async function createRoom({ name, displayName }) {
     p_display_name: displayName.trim(),
   })
   if (error) throw translateDbError(error)
+  // Standardsvarstiden. Misslyckas det är rummet ändå skapat och spelbart –
+  // lobbyn visar då databasens 30 s, och värden kan ändra själv.
+  if (data?.id && data.answer_seconds !== STANDARD_SVARSTID) {
+    const { error: tidFel } = await supabase
+      .from('rooms')
+      .update({ answer_seconds: STANDARD_SVARSTID })
+      .eq('id', data.id)
+    if (!tidFel) return { ...data, answer_seconds: STANDARD_SVARSTID }
+  }
   return data
 }
 
